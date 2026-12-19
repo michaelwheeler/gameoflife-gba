@@ -13,7 +13,7 @@ use agb::{
     },
     fixnum::{Vector2D, vec2},
     include_aseprite, include_background_gfx,
-    input::{Button, ButtonController},
+    input::ButtonController,
     sound::mixer::{Frequency, Mixer, SoundChannel},
 };
 
@@ -23,6 +23,7 @@ use world::World;
 // until you declare the extern crate. `agb` provides an allocator so it will all work
 extern crate alloc;
 
+mod actions;
 mod cell;
 mod sound;
 mod world;
@@ -81,19 +82,31 @@ impl Game {
     }
 
     fn update(&mut self, btn_controller: &ButtonController, mixer: &mut Mixer) {
-        if btn_controller.is_just_pressed(Button::B) {
-            if self.state == GameState::Setup {
-                self.simulation.setup(self.setup.world.clone());
+        self.state = match self.state {
+            GameState::Intro => {
+                if btn_controller.is_just_pressed(actions::START_GAME) {
+                    GameState::Setup
+                } else {
+                    GameState::Intro
+                }
             }
-            if self.state == GameState::Simulation {
-                self.simulation.running = false;
+            GameState::Setup => {
+                if btn_controller.is_just_pressed(actions::START_SIMULATION) {
+                    self.simulation.setup(self.setup.world.clone());
+                    GameState::Simulation
+                } else {
+                    GameState::Setup
+                }
             }
-            self.state = match self.state {
-                GameState::Intro => GameState::Setup,
-                GameState::Setup => GameState::Simulation,
-                GameState::Simulation => GameState::Setup,
+            GameState::Simulation => {
+                if btn_controller.is_just_pressed(actions::STOP_SIMULATION) {
+                    self.simulation.running = false;
+                    GameState::Setup
+                } else {
+                    GameState::Simulation
+                }
             }
-        }
+        };
         match self.state {
             GameState::Setup => self.setup.update(btn_controller, mixer),
             GameState::Simulation => self.simulation.update(btn_controller, mixer),
@@ -135,7 +148,7 @@ impl Setup {
     }
 
     fn update(&mut self, btn_controller: &ButtonController, mixer: &mut Mixer) {
-        if btn_controller.is_just_pressed(Button::A) {
+        if btn_controller.is_just_pressed(actions::TOGGLE_CELL) {
             self.world[self.selection].toggle();
             let sound = if self.world[self.selection].is_live() {
                 SoundChannel::new(sound::ON)
@@ -144,22 +157,22 @@ impl Setup {
             };
             mixer.play_sound(sound);
         }
-        if btn_controller.is_just_pressed(Button::Right) {
+        if btn_controller.is_just_pressed(actions::RIGHT) {
             let slot = self.slot() + vec2(1, 0);
             self.set_selection(&slot);
             mixer.play_sound(SoundChannel::new(sound::TICK));
         }
-        if btn_controller.is_just_pressed(Button::Left) {
+        if btn_controller.is_just_pressed(actions::LEFT) {
             let slot = self.slot() + vec2(-1, 0);
             self.set_selection(&slot);
             mixer.play_sound(SoundChannel::new(sound::TICK));
         }
-        if btn_controller.is_just_pressed(Button::Down) {
+        if btn_controller.is_just_pressed(actions::DOWN) {
             let slot = self.slot() + vec2(0, 1);
             self.set_selection(&slot);
             mixer.play_sound(SoundChannel::new(sound::TICK));
         }
-        if btn_controller.is_just_pressed(Button::Up) {
+        if btn_controller.is_just_pressed(actions::UP) {
             let slot = self.slot() + vec2(0, -1);
             self.set_selection(&slot);
             mixer.play_sound(SoundChannel::new(sound::TICK));
@@ -211,7 +224,7 @@ impl Simulation {
 
     fn update(&mut self, button_controller: &ButtonController, mixer: &mut Mixer) {
         world::update_status(&mut self.world);
-        if button_controller.is_just_pressed(Button::Start) {
+        if button_controller.is_just_pressed(actions::PAUSE_SIMULATION) {
             self.running = !self.running;
         }
         if !self.running {
